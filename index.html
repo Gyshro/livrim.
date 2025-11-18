@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Livrinho Interativo — Pegue e Leia</title>
+  <meta name="description" content="Livro interativo com páginas arrastáveis e texto com digitação." />
+  <style>
+    :root{
+      --bg:#06060a;
+      --panel:#0f1720;
+      --muted:#9aa3ad;
+      --accent:#ffb86b;
+      --vibrant-red:#ff3b3b;
+      --safe-top: env(safe-area-inset-top);
+      --safe-bottom: env(safe-area-inset-bottom);
+      --max-width:720px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#030316 0%, #071025 100%);
+      color:#fff;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding-top:var(--safe-top);
+      padding-bottom:var(--safe-bottom);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding-left:12px;
+      padding-right:12px;
+      min-height:100vh;
+    }
+
+    .stage{
+      width:100%;
+      max-width:var(--max-width);
+      margin:0 auto;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      align-items:center;
+    }
+
+    .coverButtonWrap{
+      display:flex;
+      width:100%;
+      justify-content:center;
+      margin-bottom:6px;
+      gap:10px;
+    }
+    .btn {
+      background:linear-gradient(180deg,var(--accent),#ff7b3a);
+      border: none;
+      color:#111;
+      padding:12px 20px;
+      border-radius:999px;
+      font-weight:700;
+      cursor:pointer;
+      box-shadow:0 10px 30px rgba(255,184,107,.12);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* a simple utility to hide elements until start */
+    .hidden { display: none !important; }
+
+    /* book area */
+    .book {
+      width:100%;
+      aspect-ratio: 3/4;
+      max-width:var(--max-width);
+      border-radius:14px;
+      overflow:hidden;
+      position:relative;
+      background:#000;
+      box-shadow: 0 18px 60px rgba(0,0,0,.6);
+      touch-action: pan-y;
+    }
+
+    /* single page element */
+    .page {
+      position:absolute;
+      inset:0;
+      background-size:cover;
+      background-position:center;
+      display:flex;
+      align-items:stretch;
+      justify-content:center;
+      transition: transform .45s cubic-bezier(.22,.9,.18,1), opacity .35s ease;
+      will-change: transform, opacity;
+    }
+
+    /* translucent overlay for text readability */
+    .page .overlay {
+      margin:24px;
+      border-radius:12px;
+      /* ESCURECI AQUI para destacar mais o texto (ajuste pedido) */
+      background: linear-gradient(180deg, rgba(0,0,0,0.50), rgba(0,0,0,0.75));
+      padding:16px;
+      width:calc(100% - 48px);
+      height:calc(100% - 48px);
+      display:flex;
+      flex-direction:column;
+      align-items:flex-start;
+      justify-content:flex-start;
+      overflow:auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .page .text {
+      color: var(--vibrant-red);
+      font-size:18px;
+      line-height:1.65;
+      white-space:pre-wrap;
+      word-break:break-word;
+      font-weight:700;
+      letter-spacing:0.2px;
+    }
+
+    /* small image area at the bottom of some pages */
+    .small-photos {
+      margin-top:14px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .small-photos img {
+      width:64px;
+      height:64px;
+      object-fit:cover;
+      border-radius:8px;
+      border:2px solid rgba(255,255,255,0.06);
+      box-shadow:0 6px 18px rgba(0,0,0,0.45);
+    }
+
+    /* controls */
+    .controls{
+      width:100%;
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:center;
+      padding:6px 2px;
+    }
+    .icon-btn{
+      background: rgba(255,255,255,0.06);
+      border:1px solid rgba(255,255,255,0.04);
+      color:#fff;
+      width:54px;
+      height:54px;
+      border-radius:10px;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      cursor:pointer;
+    }
+    .progress{
+      color:var(--muted);
+      font-size:14px;
+      text-align:center;
+      flex:1;
+    }
+
+    /* responsive tweaks */
+    @media (max-width:420px){
+      .page .text{ font-size:15px }
+      .icon-btn{ width:48px;height:48px }
+      .small-photos img { width:52px; height:52px }
+      .page .overlay { margin:16px; padding:12px }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="app">
+    <!-- NEW: botão INICIAR colocado antes do livro, conforme pedido -->
+    <div class="coverButtonWrap" id="startWrap">
+      <button id="startBtn" class="btn" aria-label="Iniciar">INICIAR</button>
+    </div>
+
+    <div class="coverButtonWrap">
+      <!-- BOTÃO PEGAR OCULTO (retirado da interface mantendo código inalterado) -->
+      <button id="grabBtn" class="btn hidden" aria-label="Pegar">PEGAR</button>
+    </div>
+
+    <!-- inicialmente escondemos o livro e os controles até o usuário apertar INICIAR -->
+    <div class="book hidden" id="book" role="application" aria-label="Livro interativo">
+      <!-- pages created by JS -->
+    </div>
+
+    <div class="controls hidden" id="controls">
+      <button id="prevBtn" class="icon-btn" aria-label="Página anterior">◀</button>
+      <div class="progress" id="progressText"></div>
+      <button id="nextBtn" class="icon-btn" aria-label="Próxima página">▶</button>
+    </div>
+  </div>
+
+  <audio id="music" src="msc.mp3" preload="auto"></audio>
+
+  <script>
+    (function(){
+      // ASSETS — coloque os arquivos na mesma pasta do index.html
+      const coverFront = 'cover-front.png';
+      const coverBack  = 'cover-back.png';
+      const pageImages = [
+        'page1.png','page2.png','page3.png','page4.png','page5.png'
+      ];
+
+      // small images for pages 1,3,5 (placeholders — troque pelos seus arquivos)
+      const smallPageImgs = {
+        1: ['p1_small.gif'], // page index 1 (first content page)
+        3: ['p3_small.jpg'],
+        5: ['p5_small.jpg']
+      };
+
+      // textos (5 páginas)
+      const pagesText = [
+`você pode já saber, mas eu ligo bastante pra você. você pode achar que não, mas você é muito notória e as pessoas se importam com você. você é relevante. sabe quando você pensa "nossa, talvez alguns colegas meus vão olhar e talvez nem liguem". é improvável, considerando que quando sua boca fala, sempre soa como uma melodia, como um tocar uma música... como se estivesse numa festa mas a música das caixas de sons não fossem ouvidas, mas sim o acorde do seu vocal, uma melodia enfeitiçante e ai de quem falasse comigo pois eu certamente não conseguiria ouvir. talvez por não receber o devido reconhecimento que merece se desencontre muitas vezes em relação à sua própria relevância, te impedindo de ser guiada para os confins do céu no quesito de ser especial.`,
+
+`e olha pra você, fazendo tanta coisa. eu queria na verdade que você não tivesse que sentir tanto peso das coisas assim como você está sentindo por ter que ser tanto assim. eu desejo do fundo do meu coração que você vibre, vibre como uma arpa tocada pelos mais puros dos santos em seus dias mais sombrios. eu queria que você pudesse ser o arcode mais bonito entre seus maiores cansaços, queria que você pudesse ser a luz pela qual eu vejo que você é diariamente.`,
+
+`você é doce, gentil, exalando até uma suavidade diante de sua delicadeza como folhas de cerejeira em uma época de inverno. e olha, eu ja vi pessoas perdidas terem sua foto como inspiração e até mesmo irem até você com um resquicio de esperança para a desgraça delas, e assim você como um brilho de milagre ergueu sua mão, provando todo o meu ponto de que você é alguém que faz muito pelos outros e chega a receber pouco diante do que faz.
+
+e diante do incômodo alheio por conta da inquietação do tanto que você é, do tanto que representa, convoque a lembrança de que você não é a culpada pela injustiça dos outros. as vezes sobreviver e passar por um dia desses já é um ato de bravura que merece o reconhecimento pelo qual você deixa de ter, mas eu aplaudo você e muita gente que ainda reconhece quem você é, também. não quero que se apresse em novamente ter que provar nada a ninguém, pois não é preciso responder a lugares que lhe fazem de besta. nessa maré, você não vai estar velejando sozinha por essas marés pois é digna de sempre estar sendo apoiada.`,
+
+`e sabe... algumas pessoas te viram e simplesmente começaram a gostar de você. alguém por ai ainda escuta a música que você apresentou e de trajeitos seus de falar. alguém se apaixonou mais pela vida, de uma conversa com você. alguém se sente em casa quando escuta sua voz, outras podem sentir tanta calmaria que até pegam num sono ou acham que é como um tipo de instrumento. e o mais bizarro, alguém usa as frases e palavras que você sempre fala, porque você deve ter ensinado coisa ou outra pra alguém que até hoje se perpetua na mente. alguém criou coragem porque viu você tentando também, dando seu primeiro passo para coisas inacreditaveis. alguém foi salvo por um gesto seu, mesmo que você não saiba como, ou o que fez. existem vários alguéns que você modificou, inspirou ou se perpetuou em suas vidas. e em todas elas, há um pouquinho de você porque você significa tanto que é assim, se impregna nos outros. e assim, você é esse esse tanto e mais um pouco que segue sendo uma dadiva tão especial pra mim e muitos. e aqui fica o meu relato também, que você se tornou esses exemplos todos e principalmente, virou uma pessoa que nunca me esquecerei jamais, seja em qualquer tempo da vida ou em qualquer lugar do mundo.`,
+
+`e aliás, eu estava com um pouco de pressa pra falar tudo isso mas... só queria te ressaltar que você é tão imprescindivel quanto achar uma solução para as problemáticas do enem, das quais apenas algumas conseguem a nota mil. talvez que eu falo em hipérbole, em desesperança como quem escreve kazuza, mas você é mitica ao ponto de uma ou outra comparação poder ser feita a você. que vez ou outra eu tenho que me procurar por aí porque eu me perco em consciência quando me admiro em ti, assim como muzan admiraria o lirio azul que ele tanto procura mas não achou. eu tenho vontade de gritar da minha janela pra lhe prenderem, até chamarem os guardas, porque eu contaria  a todos daquela cela IMUNDA como eu tinha motivos tão justos, que no fim concordariam com a minha palavra e te prenderiam no lugar. e aí o boletim de ocorrência ia ter sua foto, bem aquela mesma que você tá fazendo aquela carinha de dinossauro. enquanto você existir verei um verissimil exemplo do belo, eu tenho vontade de te escrever livros, de te colocar como um daqueles aparatos de vitrine, porque querendo ou não, você é alguém que vi sair das sombras e de algo que estava nas sombras, vi reluzir imaculadamente como um único poste de luz que se acendeu pra uma noite escura de coisas que tentam ofuscar você. mas pra minha sorte, você nunca vai se ofuscar e eu não poderia estar mais feliz de nunca deixarem te ofuscar.`
+      ];
+
+      // params
+      const typingSpeed = 45;
+      const bookEl = document.getElementById('book');
+      const grabBtn = document.getElementById('grabBtn');
+      const music = document.getElementById('music');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const progressText = document.getElementById('progressText');
+      const startBtn = document.getElementById('startBtn');
+      const controlsWrap = document.getElementById('controls');
+      const startWrap = document.getElementById('startWrap');
+
+      // Ensure music won't loop (explicit)
+      music.loop = false;
+
+      // Build assets and DOM
+      const assets = [coverFront, ...pageImages, coverBack];
+      const totalPages = assets.length;
+      let currentIndex = 0;
+      let typedAlreadyFor = {}; // track which content pages already typed
+
+      // Track whether music was started by ArrowRight (so it only happens once)
+      let musicStartedByArrow = false;
+
+      // Preload
+      function preload(list){ list.forEach(s=>{ const i=new Image(); i.src=s; }); }
+      preload(assets);
+      // preload small images
+      Object.values(smallPageImgs).flat().forEach(s=>{ const i=new Image(); i.src=s; });
+
+      // Create page elements
+      const pageEls = [];
+      for(let i=0;i<totalPages;i++){
+        const div = document.createElement('div');
+        div.className = 'page';
+        div.dataset.index = i;
+        div.style.zIndex = totalPages - i;
+        div.style.backgroundImage = `url('${assets[i]}')`;
+
+        const overlay = document.createElement('div');
+        overlay.className = 'overlay';
+
+        if(i >= 1 && i <= pageImages.length){
+          const textWrap = document.createElement('div');
+          textWrap.className = 'text';
+          overlay.appendChild(textWrap);
+
+          // add small photo area for pages 1,3,5
+          const contentPageNumber = i; // 1..5
+          if(smallPageImgs[contentPageNumber]){
+            const smallCont = document.createElement('div');
+            smallCont.className = 'small-photos';
+            smallPageImgs[contentPageNumber].forEach(src=>{
+              const img = document.createElement('img');
+              img.src = src;
+              img.alt = 'foto pequena';
+              smallCont.appendChild(img);
+            });
+            overlay.appendChild(smallCont);
+          }
+        } else {
+          const label = document.createElement('div');
+          label.style.width='100%';
+          label.style.display='flex';
+          label.style.alignItems='center';
+          label.style.justifyContent='center';
+          label.style.color='rgba(255,255,255,0.92)';
+          label.style.fontWeight='700';
+          label.style.fontSize='18px';
+          label.textContent = (i===0)? 'capa' : 'capa final';
+          overlay.appendChild(label);
+        }
+
+        div.appendChild(overlay);
+        bookEl.appendChild(div);
+        pageEls.push(div);
+      }
+
+      // initial layout
+      function layoutPages(){
+        for(let i=0;i<pageEls.length;i++){
+          const el = pageEls[i];
+          if(i < currentIndex){
+            el.style.transform = `translateX(-100%) scale(.98)`;
+            el.style.opacity = '0.85';
+            el.style.pointerEvents = 'none';
+          } else if(i === currentIndex){
+            el.style.transform = `translateX(0) scale(1)`;
+            el.style.opacity = '1';
+            el.style.pointerEvents = 'auto';
+          } else {
+            el.style.transform = `translateX(50%) scale(.98)`;
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+          }
+        }
+        updateProgressText();
+      }
+
+      function updateProgressText(){
+        if(currentIndex === 0) progressText.textContent = 'capa';
+        else if(currentIndex === totalPages -1) progressText.textContent = 'capa final';
+        else progressText.textContent = `página ${currentIndex} / ${pageImages.length}`;
+      }
+      layoutPages();
+
+      // typing per content page
+      async function typeForPage(idx){
+        if(idx < 1 || idx > pageImages.length) return;
+        if(typedAlreadyFor[idx]) return; // don't retype if already done
+        typedAlreadyFor[idx] = true;
+        const textIndex = idx - 1;
+        const overlayTextEl = pageEls[idx].querySelector('.overlay .text');
+        if(!overlayTextEl) return;
+        overlayTextEl.textContent = '';
+        const text = pagesText[textIndex] || '';
+        for(let i=0; i<text.length; i++){
+          overlayTextEl.textContent += text[i];
+          const extra = /[.,;:!?]/.test(text[i]) ? typingSpeed * 2 : 0;
+          await new Promise(r => setTimeout(r, typingSpeed + extra));
+          overlayTextEl.parentElement.scrollTop = overlayTextEl.parentElement.scrollHeight;
+        }
+        // append cursor momentarily
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        overlayTextEl.appendChild(cursor);
+      }
+
+      // navigate
+      async function goToIndex(newIndex){
+        if(newIndex < 0) newIndex = 0;
+        if(newIndex > totalPages-1) newIndex = totalPages-1;
+        if(newIndex === currentIndex) return;
+        currentIndex = newIndex;
+        layoutPages();
+        if(currentIndex >=1 && currentIndex <= pageImages.length){
+          await new Promise(r=>setTimeout(r, 420));
+          typeForPage(currentIndex);
+        }
+      }
+
+      // The prev/next buttons will be wired after we reveal controls; but the DOM elements exist already.
+      prevBtn.addEventListener('click', ()=> goToIndex(currentIndex - 1));
+      nextBtn.addEventListener('click', ()=> goToIndex(currentIndex + 1));
+
+      // drag logic
+      let drag = {active:false, startX:0, currentX:0, el:null};
+      function onDragStart(x){
+        drag.active = true; drag.startX = x; drag.currentX = x;
+        drag.el = pageEls[currentIndex];
+        drag.el.style.transition = 'none';
+      }
+      function onDragMove(x){
+        if(!drag.active) return;
+        drag.currentX = x;
+        const dx = x - drag.startX;
+        const w = bookEl.clientWidth || 320;
+        const clamped = Math.max(-w, Math.min(w, dx));
+        drag.el.style.transform = `translateX(${clamped}px) rotateY(${clamped/w*6}deg)`;
+        if(dx < 0 && currentIndex < totalPages -1){
+          const next = pageEls[currentIndex+1];
+          next.style.opacity = Math.min(1, Math.abs(dx)/w * 1.2);
+          next.style.transform = `translateX(${30 + Math.abs(dx)*0.18}%) scale(.99)`;
+        } else if(dx > 0 && currentIndex > 0){
+          const prev = pageEls[currentIndex-1];
+          prev.style.opacity = Math.min(1, Math.abs(dx)/w * 1.2);
+          prev.style.transform = `translateX(${-30 - Math.abs(dx)*0.18}%) scale(.99)`;
+        }
+      }
+      async function onDragEnd(x){
+        if(!drag.active) return;
+        const dx = x - drag.startX;
+        const w = bookEl.clientWidth || 320;
+        drag.el.style.transition = '';
+        const threshold = Math.max(80, w*0.18);
+        if(dx < -threshold && currentIndex < totalPages -1){
+          drag.el.style.transform = 'translateX(-120%)';
+          await new Promise(r=>setTimeout(r, 300));
+          goToIndex(currentIndex + 1);
+        } else if(dx > threshold && currentIndex > 0){
+          drag.el.style.transform = 'translateX(120%)';
+          await new Promise(r=>setTimeout(r, 300));
+          goToIndex(currentIndex - 1);
+        } else {
+          drag.el.style.transform = 'translateX(0)';
+          if(currentIndex < totalPages -1){
+            const next = pageEls[currentIndex+1];
+            next.style.opacity = 0;
+            next.style.transform = `translateX(50%) scale(.98)`;
+          }
+          if(currentIndex > 0){
+            const prev = pageEls[currentIndex-1];
+            prev.style.opacity = 0.85;
+            prev.style.transform = `translateX(-100%) scale(.98)`;
+          }
+        }
+        drag.active = false; drag.el = null;
+      }
+
+      // touch/mouse events
+      bookEl.addEventListener('touchstart', e=>{ if(e.touches.length!==1) return; onDragStart(e.touches[0].clientX); }, {passive:true});
+      bookEl.addEventListener('touchmove', e=>{ if(!drag.active) return; onDragMove(e.touches[0].clientX); }, {passive:true});
+      bookEl.addEventListener('touchend', e=>{ if(!drag.active) return; const t = e.changedTouches[0]; onDragEnd(t.clientX); }, {passive:true});
+
+      let mouseDown = false;
+      bookEl.addEventListener('mousedown', e=>{ mouseDown=true; onDragStart(e.clientX); });
+      window.addEventListener('mousemove', e=>{ if(!mouseDown) return; onDragMove(e.clientX); });
+      window.addEventListener('mouseup', e=>{ if(!mouseDown) return; mouseDown=false; if(drag.active) onDragEnd(e.clientX); });
+
+      // "PEGAR" button - preserved behaviour
+      grabBtn.addEventListener('click', async ()=>{
+        try {
+          music.src = music.src || 'msc.mp3';
+          await music.play();
+        } catch(err){ console.warn('não foi possível tocar automaticamente', err); }
+        bookEl.scrollIntoView({behavior:'smooth', block:'center'});
+      });
+
+      // NEW: start button behaviour — inicia a música e revela o livro e controles (apenas uma vez)
+      let startPressed = false;
+      startBtn.addEventListener('click', async ()=>{
+        if(startPressed) return;
+        startPressed = true;
+        startBtn.disabled = true;
+        startBtn.style.opacity = '0.6';
+        try {
+          // ensure src is set and attempt to play
+          music.src = music.src || 'msc.mp3';
+          await music.play();
+        } catch(err){
+          // may be blocked by browser; we still reveal the book so user can interact and press PEGAR if needed
+          console.warn('não foi possível iniciar música via INICIAR', err);
+        }
+        // reveal book and controls after starting
+        bookEl.classList.remove('hidden');
+        controlsWrap.classList.remove('hidden');
+        // optionally hide the start button now (or keep it disabled). We'll remove it for UI cleanliness.
+        startWrap.classList.add('hidden');
+
+        // scroll book into view
+        bookEl.scrollIntoView({behavior:'smooth', block:'center'});
+      });
+
+      // keyboard navigation + play-once with ArrowRight (preserved)
+      window.addEventListener('keydown', async (e)=>{
+        // Avoid repeated keydown events when key is held
+        const isRepeat = e.repeat;
+
+        if(e.key === 'ArrowRight'){
+          // Start the music exactly once when the user presses ArrowRight (first valid press)
+          if(!isRepeat && !musicStartedByArrow){
+            musicStartedByArrow = true;
+            try {
+              // attempt to play (user gesture via keyboard)
+              await music.play();
+            } catch(err){
+              // if browsers block, we silently catch — user can still press PEGAR or INICIAR
+              console.warn('não foi possível iniciar música via ArrowRight', err);
+            }
+          }
+          goToIndex(currentIndex+1);
+        } else if(e.key === 'ArrowLeft'){
+          if(!isRepeat) goToIndex(currentIndex-1);
+        }
+      });
+
+      // initial page (cover). if user wants to jump to first content page automatically uncomment:
+      // goToIndex(1);
+
+    })();
+  </script>
+</body>
+</html>
